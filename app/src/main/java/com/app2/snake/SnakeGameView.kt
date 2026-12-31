@@ -3,12 +3,20 @@ package com.app2.snake
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
-import android.view.MotionEvent
-import android.view.View
+import android.media.AudioManager
+import android.media.ToneGenerator
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.view.MotionEvent
+import android.view.View
 import kotlin.math.abs
+import kotlin.math.min
 import kotlin.random.Random
 
 class SnakeGameView(
@@ -20,15 +28,16 @@ class SnakeGameView(
     private val boardColor = 0xff111c2e.toInt()
     private val gridColor = 0xff1b2a40.toInt()
     private val snakeColor = 0xff39d98a.toInt()
-    private val headColor = 0xff8df5bd.toInt()
+    private val headColor = 0xff9af8c4.toInt()
     private val foodColor = 0xffff647c.toInt()
     private val textColor = 0xffe8f0fb.toInt()
     private val mutedColor = 0xff91a4bd.toInt()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val path = Path()
     private val cols = 18
     private val rows = 26
-
     private var snake = mutableListOf(Pair(8, 13), Pair(7, 13), Pair(6, 13))
+    private var previousSnake = snake.toList()
     private var food = Pair(12, 13)
     private var dx = 1
     private var dy = 0
@@ -37,47 +46,74 @@ class SnakeGameView(
     private var turnQueued = false
     private var score = 0
     private var running = false
-    private var started = false
     private var over = false
+    private var difficulty = 1
+    private var soundEnabled = true
+    private var vibrationEnabled = true
+    private var moveStartedAt = 0L
     private var touchStartX = 0f
     private var touchStartY = 0f
-
+    private val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+    private val tone = ToneGenerator(AudioManager.STREAM_MUSIC, 40)
     private val handler = Handler(Looper.getMainLooper())
-    private val tick = object : Runnable {
+
+    private val frame = object : Runnable {
         override fun run() {
             if (!running || over) return
-            step()
+            val now = SystemClock.uptimeMillis()
+            if (now - moveStartedAt >= speedForScore()) {
+                step()
+                moveStartedAt = now
+            }
             invalidate()
-            if (running && !over) handler.postDelayed(this, speedForScore())
+            if (running && !over) handler.postDelayed(this, 16L)
         }
     }
 
     init {
-        setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+        isClickable = true
         placeFood()
     }
+
+    fun isRunning() = running
+    fun isGameOver() = over
+
+    fun setDifficulty(value: Int) {
+        difficulty = value.coerceIn(0, 2)
+        invalidate()
+    }
+
+    fun setSoundEnabled(enabled: Boolean) { soundEnabled = enabled }
+    fun setVibrationEnabled(enabled: Boolean) { vibrationEnabled = enabled }
 
     fun toggle() {
         if (over) reset()
         running = !running
-        if (running) started = true
-        handler.removeCallbacks(tick)
-        if (running) handler.postDelayed(tick, speedForScore())
+        handler.removeCallbacks(frame)
+        if (running) {
+            moveStartedAt = SystemClock.uptimeMillis()
+            handler.post(frame)
+        }
         invalidate()
     }
 
     fun pause() {
         if (running) {
             running = false
-            handler.removeCallbacks(tick)
+            handler.removeCallbacks(frame)
             invalidate()
         }
     }
 
     fun restart() {
-        handler.removeCallbacks(tick)
+        handler.removeCallbacks(frame)
         reset()
         invalidate()
+    }
+
+    fun release() {
+        handler.removeCallbacks(frame)
+        tone.release()
     }
 
     fun turn(x: Int, y: Int) {
@@ -89,10 +125,18 @@ class SnakeGameView(
         turnQueued = true
     }
 
-    private fun speedForScore(): Long = (175L - (score / 40) * 10L).coerceAtLeast(65L)
+    private fun speedForScore(): Long {
+        val base = when (difficulty) {
+            0 -> 235L
+            2 -> 125L
+            else -> 175L
+        }
+        return (base - (score / 40) * 9L).coerceAtLeast(if (difficulty == 2) 58L else 75L)
+    }
 
     private fun reset() {
         snake = mutableListOf(Pair(8, 13), Pair(7, 13), Pair(6, 13))
+        previousSnake = snake.toList()
         dx = 1
         dy = 0
         nextDx = 1
@@ -100,7 +144,6 @@ class SnakeGameView(
         turnQueued = false
         score = 0
         running = false
-        started = false
         over = false
         placeFood()
         onState(score, false)
@@ -108,10 +151,7 @@ class SnakeGameView(
 
     private fun placeFood() {
         if (snake.size >= cols * rows) {
-            over = true
-            running = false
-            handler.removeCallbacks(tick)
-            onState(score, true)
+            finishGame()
             return
         }
         do {
@@ -123,26 +163,23 @@ class SnakeGameView(
         dx = nextDx
         dy = nextDy
         turnQueued = false
-
-        // Wrap around all four edges.
         val head = Pair(
             (snake.first().first + dx + cols) % cols,
             (snake.first().second + dy + rows) % rows
         )
         val eating = head == food
-        val bodyToCheck = if (eating) snake else snake.dropLast(1)
-
-        if (bodyToCheck.contains(head)) {
-            over = true
-            running = false
-            handler.removeCallbacks(tick)
-            onState(score, true)
+        val collisionBody = if (eating) snake else snake.dropLast(1)
+        if (collisionBody.contains(head)) {
+            finishGame()
             return
         }
 
+        previousSnake = snake.toList()
         snake.add(0, head)
         if (eating) {
             score += 10
+            playTone(ToneGenerator.TONE_PROP_ACK, 100)
+            vibrate(28)
             placeFood()
             onState(score, over)
         } else {
@@ -150,129 +187,141 @@ class SnakeGameView(
         }
     }
 
+    private fun finishGame() {
+        over = true
+        running = false
+        handler.removeCallbacks(frame)
+        playTone(ToneGenerator.TONE_PROP_NACK, 220)
+        vibrate(110)
+        onState(score, true)
+        invalidate()
+    }
+
+    private fun playTone(toneType: Int, duration: Int) {
+        if (soundEnabled) tone.startTone(toneType, duration)
+    }
+
+    private fun vibrate(duration: Long) {
+        if (!vibrationEnabled || vibrator?.hasVibrator() != true) return
+        try {
+            if (Build.VERSION.SDK_INT >= 26) {
+                vibrator.vibrate(VibrationEffect.createOneShot(duration, VibrationEffect.DEFAULT_AMPLITUDE))
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(duration)
+            }
+        } catch (_: Exception) { }
+    }
+
+    private fun lerpWrapped(from: Int, to: Int, limit: Int, progress: Float): Float {
+        var delta = to - from
+        if (delta > limit / 2) delta -= limit
+        if (delta < -limit / 2) delta += limit
+        var value = from + delta * progress
+        if (value < 0f) value += limit
+        if (value >= limit) value -= limit
+        return value
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         canvas.drawColor(background)
-
-        val cell = minOf(width.toFloat() / cols, height.toFloat() / rows)
+        val cell = min(width.toFloat() / cols, height.toFloat() / rows)
         if (cell <= 0f) return
         val boardWidth = cell * cols
         val boardHeight = cell * rows
         val left = (width - boardWidth) / 2f
         val top = (height - boardHeight) / 2f
 
-        paint.color = boardColor
         paint.style = Paint.Style.FILL
-        val boardRect = RectF(left, top, left + boardWidth, top + boardHeight)
-        canvas.drawRoundRect(boardRect, cell * .45f, cell * .45f, paint)
-
+        paint.color = boardColor
+        canvas.drawRoundRect(RectF(left, top, left + boardWidth, top + boardHeight), cell * .42f, cell * .42f, paint)
         paint.color = gridColor
         paint.strokeWidth = 1f
-        for (x in 1 until cols) {
-            val px = left + x * cell
-            canvas.drawLine(px, top, px, top + boardHeight, paint)
-        }
-        for (y in 1 until rows) {
-            val py = top + y * cell
-            canvas.drawLine(left, py, left + boardWidth, py, paint)
+        for (x in 1 until cols) canvas.drawLine(left + x * cell, top, left + x * cell, top + boardHeight, paint)
+        for (y in 1 until rows) canvas.drawLine(left, top + y * cell, left + boardWidth, top + y * cell, paint)
+
+        val progress = if (running) ((SystemClock.uptimeMillis() - moveStartedAt).toFloat() / speedForScore()).coerceIn(0f, 1f) else 1f
+        val centers = ArrayList<Pair<Float, Float>>(snake.size)
+        snake.forEachIndexed { index, current ->
+            val old = previousSnake.getOrElse(index) { previousSnake.last() }
+            val gx = lerpWrapped(old.first, current.first, cols, progress)
+            val gy = lerpWrapped(old.second, current.second, rows, progress)
+            centers.add(Pair(left + (gx + .5f) * cell, top + (gy + .5f) * cell))
         }
 
-        // Natural snake body: continuous rounded spine, soft shading and a tapered tail.
-        val centers = snake.map { part ->
-            Pair(left + (part.first + .5f) * cell, top + (part.second + .5f) * cell)
-        }
-        val bodyWidth = cell * .68f
+        // Rounded, tapered body with soft curves at each bend.
         paint.style = Paint.Style.STROKE
         paint.strokeCap = Paint.Cap.ROUND
         paint.strokeJoin = Paint.Join.ROUND
-        paint.strokeWidth = bodyWidth
         paint.color = snakeColor
-
-        // Draw only connected neighbouring cells; edge-wrap transitions remain visually separate.
         for (i in 0 until centers.lastIndex) {
-            val a = snake[i]
-            val b = snake[i + 1]
-            val adjacent = (abs(a.first - b.first) + abs(a.second - b.second) == 1) ||
-                (abs(a.first - b.first) == cols - 1 && a.second == b.second) ||
-                (abs(a.second - b.second) == rows - 1 && a.first == b.first)
-            if (adjacent) {
-                val widthAtSegment = bodyWidth * (1f - .22f * i / maxOf(1, centers.size - 1))
-                paint.strokeWidth = widthAtSegment
-                canvas.drawLine(centers[i].first, centers[i].second, centers[i + 1].first, centers[i + 1].second, paint)
-                paint.style = Paint.Style.FILL
-                paint.color = snakeColor
-                canvas.drawCircle(centers[i + 1].first, centers[i + 1].second, widthAtSegment / 2f, paint)
-                paint.style = Paint.Style.STROKE
-                paint.color = snakeColor
-            }
+            val p1 = centers[i]
+            val p2 = centers[i + 1]
+            val dxPixels = abs(p1.first - p2.first)
+            val dyPixels = abs(p1.second - p2.second)
+            if (dxPixels > cell * 1.6f || dyPixels > cell * 1.6f) continue
+            val widthAtSegment = cell * (.68f - .18f * i / maxOf(1, centers.size - 1))
+            paint.strokeWidth = widthAtSegment
+            canvas.drawLine(p1.first, p1.second, p2.first, p2.second, paint)
+            paint.style = Paint.Style.FILL
+            canvas.drawCircle(p2.first, p2.second, widthAtSegment / 2f, paint)
+            paint.style = Paint.Style.STROKE
         }
         paint.style = Paint.Style.FILL
-
-        // Tail tip, tapered into a rounded point.
-        if (centers.size > 1) {
+        if (centers.isNotEmpty()) {
             val tail = centers.last()
-            val beforeTail = centers[centers.lastIndex - 1]
-            val tailRect = RectF(tail.first - cell * .18f, tail.second - cell * .18f,
-                tail.first + cell * .18f, tail.second + cell * .18f)
             paint.color = snakeColor
-            canvas.drawOval(tailRect, paint)
+            canvas.drawCircle(tail.first, tail.second, cell * .18f, paint)
         }
 
-        // Distinct natural head, rotated to face the current direction.
-        val headCenter = centers.first()
+        val head = centers.first()
         canvas.save()
-        canvas.rotate(
-            when {
-                dx > 0 -> 0f
-                dy > 0 -> 90f
-                dx < 0 -> 180f
-                else -> 270f
-            },
-            headCenter.first, headCenter.second
-        )
+        canvas.rotate(when {
+            dx > 0 -> 0f
+            dy > 0 -> 90f
+            dx < 0 -> 180f
+            else -> 270f
+        }, head.first, head.second)
         paint.color = headColor
-        canvas.drawOval(
-            RectF(headCenter.first - cell * .40f, headCenter.second - cell * .32f,
-                headCenter.first + cell * .40f, headCenter.second + cell * .32f), paint
-        )
-        // Eyes sit near the front of the head.
+        canvas.drawOval(RectF(head.first - cell * .40f, head.second - cell * .32f,
+            head.first + cell * .40f, head.second + cell * .32f), paint)
         paint.color = 0xff102018.toInt()
-        canvas.drawCircle(headCenter.first + cell * .20f, headCenter.second - cell * .18f, cell * .055f, paint)
-        canvas.drawCircle(headCenter.first + cell * .20f, headCenter.second + cell * .18f, cell * .055f, paint)
-        // Small forked tongue.
+        canvas.drawCircle(head.first + cell * .20f, head.second - cell * .17f, cell * .055f, paint)
+        canvas.drawCircle(head.first + cell * .20f, head.second + cell * .17f, cell * .055f, paint)
         paint.color = 0xffff7188.toInt()
         paint.strokeWidth = cell * .045f
         paint.strokeCap = Paint.Cap.ROUND
-        canvas.drawLine(headCenter.first + cell * .36f, headCenter.second,
-            headCenter.first + cell * .53f, headCenter.second, paint)
-        canvas.drawLine(headCenter.first + cell * .53f, headCenter.second,
-            headCenter.first + cell * .62f, headCenter.second - cell * .07f, paint)
-        canvas.drawLine(headCenter.first + cell * .53f, headCenter.second,
-            headCenter.first + cell * .62f, headCenter.second + cell * .07f, paint)
+        canvas.drawLine(head.first + cell * .36f, head.second, head.first + cell * .53f, head.second, paint)
+        canvas.drawLine(head.first + cell * .53f, head.second, head.first + cell * .62f, head.second - cell * .07f, paint)
+        canvas.drawLine(head.first + cell * .53f, head.second, head.first + cell * .62f, head.second + cell * .07f, paint)
         canvas.restore()
-        paint.style = Paint.Style.FILL
 
-        val fx = left + food.first * cell
-        val fy = top + food.second * cell
+        val fx = left + (food.first + .5f) * cell
+        val fy = top + (food.second + .5f) * cell
+        paint.style = Paint.Style.FILL
         paint.color = foodColor
-        canvas.drawCircle(fx + cell / 2f, fy + cell / 2f, cell * .34f, paint)
+        canvas.drawCircle(fx, fy, cell * .32f, paint)
         paint.color = 0xffffb3bd.toInt()
-        canvas.drawCircle(fx + cell * .40f, fy + cell * .38f, cell * .07f, paint)
+        canvas.drawCircle(fx - cell * .10f, fy - cell * .11f, cell * .065f, paint)
 
         if (!running) {
-            paint.color = textColor
+            paint.color = 0xb9000000.toInt()
+            canvas.drawRoundRect(RectF(left + cell * .7f, top + boardHeight * .40f,
+                left + boardWidth - cell * .7f, top + boardHeight * .60f), cell * .3f, cell * .3f, paint)
             paint.textAlign = Paint.Align.CENTER
             paint.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
-            paint.textSize = cell * 1.05f
+            paint.color = textColor
+            paint.textSize = cell * .88f
             val message = when {
                 over -> "GAME OVER"
-                started -> "PAUSED"
                 else -> "TAP PLAY TO START"
             }
-            canvas.drawText(message, width / 2f, height / 2f, paint)
+            canvas.drawText(message, width / 2f, height / 2f + cell * .28f, paint)
             paint.color = mutedColor
-            paint.textSize = cell * .55f
-            if (over) canvas.drawText("Tap Restart to try again", width / 2f, height / 2f + cell * 1.35f, paint)
+            paint.textSize = cell * .43f
+            val detail = if (over) "Tap Play Again to restart" else "Swipe to steer"
+            canvas.drawText(detail, width / 2f, height / 2f + cell * 1.02f, paint)
         }
     }
 
@@ -297,7 +346,7 @@ class SnakeGameView(
     }
 
     override fun onDetachedFromWindow() {
-        handler.removeCallbacks(tick)
+        handler.removeCallbacks(frame)
         super.onDetachedFromWindow()
     }
 }
