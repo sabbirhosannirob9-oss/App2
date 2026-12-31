@@ -16,9 +16,14 @@ class SnakeGameView(
     private val onState: (score: Int, gameOver: Boolean) -> Unit
 ) : View(context) {
 
-    private val dark = 0xff263522.toInt()
-    private val headColor = 0xff182516.toInt()
-    private val screen = 0xffc6d59a.toInt()
+    private val background = 0xff0b1220.toInt()
+    private val boardColor = 0xff111c2e.toInt()
+    private val gridColor = 0xff1b2a40.toInt()
+    private val snakeColor = 0xff39d98a.toInt()
+    private val headColor = 0xff8df5bd.toInt()
+    private val foodColor = 0xffff647c.toInt()
+    private val textColor = 0xffe8f0fb.toInt()
+    private val mutedColor = 0xff91a4bd.toInt()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val cols = 18
     private val rows = 26
@@ -76,8 +81,7 @@ class SnakeGameView(
     }
 
     fun turn(x: Int, y: Int) {
-        if (over || (x == 0 && y == 0)) return
-        if (turnQueued) return
+        if (over || (x == 0 && y == 0) || turnQueued) return
         if (x == -dx && y == -dy) return
         if (x == dx && y == dy) return
         nextDx = x
@@ -85,9 +89,7 @@ class SnakeGameView(
         turnQueued = true
     }
 
-    private fun speedForScore(): Long {
-        return (175L - (score / 40) * 10L).coerceAtLeast(65L)
-    }
+    private fun speedForScore(): Long = (175L - (score / 40) * 10L).coerceAtLeast(65L)
 
     private fun reset() {
         snake = mutableListOf(Pair(8, 13), Pair(7, 13), Pair(6, 13))
@@ -122,15 +124,14 @@ class SnakeGameView(
         dy = nextDy
         turnQueued = false
 
-        // Classic Nokia edge wrap: leaving one side enters from the opposite side.
+        // Wrap around all four edges.
         val head = Pair(
             (snake.first().first + dx + cols) % cols,
             (snake.first().second + dy + rows) % rows
         )
         val eating = head == food
-
-        // The tail vacates its cell on a non-eating move.
         val bodyToCheck = if (eating) snake else snake.dropLast(1)
+
         if (bodyToCheck.contains(head)) {
             over = true
             running = false
@@ -151,63 +152,78 @@ class SnakeGameView(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        canvas.drawColor(screen)
+        canvas.drawColor(background)
 
         val cell = minOf(width.toFloat() / cols, height.toFloat() / rows)
         if (cell <= 0f) return
-        val left = (width - cell * cols) / 2f
-        val top = (height - cell * rows) / 2f
+        val boardWidth = cell * cols
+        val boardHeight = cell * rows
+        val left = (width - boardWidth) / 2f
+        val top = (height - boardHeight) / 2f
 
-        paint.color = dark
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = maxOf(2f, cell * .07f)
-        canvas.drawRect(left, top, left + cell * cols, top + cell * rows, paint)
+        paint.color = boardColor
         paint.style = Paint.Style.FILL
+        val boardRect = RectF(left, top, left + boardWidth, top + boardHeight)
+        canvas.drawRoundRect(boardRect, cell * .45f, cell * .45f, paint)
 
-        // Rounded, connected body with a distinct head and direction-facing eyes.
+        paint.color = gridColor
+        paint.strokeWidth = 1f
+        for (x in 1 until cols) {
+            val px = left + x * cell
+            canvas.drawLine(px, top, px, top + boardHeight, paint)
+        }
+        for (y in 1 until rows) {
+            val py = top + y * cell
+            canvas.drawLine(left, py, left + boardWidth, py, paint)
+        }
+
         for (i in snake.indices.reversed()) {
             val part = snake[i]
-            val inset = cell * if (i == 0) .06f else .10f
+            val inset = cell * if (i == 0) .055f else .11f
             val rect = RectF(
                 left + part.first * cell + inset,
                 top + part.second * cell + inset,
                 left + (part.first + 1) * cell - inset,
                 top + (part.second + 1) * cell - inset
             )
-            paint.color = if (i == 0) headColor else dark
-            canvas.drawRoundRect(rect, cell * .43f, cell * .43f, paint)
+            paint.color = if (i == 0) headColor else snakeColor
+            canvas.drawRoundRect(rect, cell * .32f, cell * .32f, paint)
         }
 
         val head = snake.first()
         val hx = left + head.first * cell
         val hy = top + head.second * cell
-        paint.color = screen
-        val eyeRadius = cell * .075f
+        paint.color = boardColor
+        val eyeRadius = cell * .055f
         val eyes = when {
-            dx > 0 -> listOf(Pair(.68f, .34f), Pair(.68f, .66f))
-            dx < 0 -> listOf(Pair(.32f, .34f), Pair(.32f, .66f))
-            dy > 0 -> listOf(Pair(.34f, .68f), Pair(.66f, .68f))
-            else -> listOf(Pair(.34f, .32f), Pair(.66f, .32f))
+            dx > 0 -> listOf(Pair(.70f, .34f), Pair(.70f, .66f))
+            dx < 0 -> listOf(Pair(.30f, .34f), Pair(.30f, .66f))
+            dy > 0 -> listOf(Pair(.34f, .70f), Pair(.66f, .70f))
+            else -> listOf(Pair(.34f, .30f), Pair(.66f, .30f))
         }
         for (eye in eyes) canvas.drawCircle(hx + cell * eye.first, hy + cell * eye.second, eyeRadius, paint)
 
-        // Classic square food pellet.
-        paint.color = dark
         val fx = left + food.first * cell
         val fy = top + food.second * cell
-        canvas.drawRect(fx + cell * .25f, fy + cell * .25f, fx + cell * .75f, fy + cell * .75f, paint)
+        paint.color = foodColor
+        canvas.drawCircle(fx + cell / 2f, fy + cell / 2f, cell * .34f, paint)
+        paint.color = 0xffffb3bd.toInt()
+        canvas.drawCircle(fx + cell * .40f, fy + cell * .38f, cell * .07f, paint)
 
         if (!running) {
-            paint.color = dark
+            paint.color = textColor
             paint.textAlign = Paint.Align.CENTER
-            paint.typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+            paint.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
             paint.textSize = cell * 1.05f
             val message = when {
                 over -> "GAME OVER"
                 started -> "PAUSED"
-                else -> "PRESS START"
+                else -> "TAP PLAY TO START"
             }
             canvas.drawText(message, width / 2f, height / 2f, paint)
+            paint.color = mutedColor
+            paint.textSize = cell * .55f
+            if (over) canvas.drawText("Tap Restart to try again", width / 2f, height / 2f + cell * 1.35f, paint)
         }
     }
 
