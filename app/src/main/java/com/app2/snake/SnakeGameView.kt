@@ -47,6 +47,7 @@ class SnakeGameView(
     private var score = 0
     private var running = false
     private var over = false
+    private var hasStarted = false
     private var difficulty = 1
     private var soundEnabled = true
     private var vibrationEnabled = true
@@ -91,6 +92,7 @@ class SnakeGameView(
         running = !running
         handler.removeCallbacks(frame)
         if (running) {
+            hasStarted = true
             moveStartedAt = SystemClock.uptimeMillis()
             handler.post(frame)
         }
@@ -145,6 +147,7 @@ class SnakeGameView(
         score = 0
         running = false
         over = false
+        hasStarted = false
         placeFood()
         onState(score, false)
     }
