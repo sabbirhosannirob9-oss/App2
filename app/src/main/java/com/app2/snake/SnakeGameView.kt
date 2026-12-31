@@ -127,18 +127,48 @@ class SnakeGameView(context: Context, private val onState: (Int, Boolean) -> Uni
         canvas.drawRect(left, top, left + cell * cols, top + cell * rows, paint)
         paint.style = Paint.Style.FILL
 
-        for (i in snake.indices) {
+        // Draw a continuous, rounded snake instead of square blocks.
+        for (i in snake.indices.reversed()) {
             val p = snake[i]
-            paint.color = if (i == 0) 0xff182516.toInt() else dark
-            val inset = if (i == 0) 1.5f else 2.5f
-            canvas.drawRect(
+            val inset = cell * if (i == 0) 0.07f else 0.10f
+            val segment = android.graphics.RectF(
                 left + p.first * cell + inset,
                 top + p.second * cell + inset,
                 left + (p.first + 1) * cell - inset,
-                top + (p.second + 1) * cell - inset,
-                paint
+                top + (p.second + 1) * cell - inset
             )
+            paint.color = if (i == 0) 0xff182516.toInt() else dark
+            canvas.drawRoundRect(segment, cell * 0.42f, cell * 0.42f, paint)
         }
+
+        // Two small LCD-colour eyes make the leading segment clearly read as a head.
+        val head = snake.first()
+        val hx = left + head.first * cell
+        val hy = top + head.second * cell
+        paint.color = screen
+        val eyeRadius = cell * 0.075f
+        val eyeA: Pair<Float, Float>
+        val eyeB: Pair<Float, Float>
+        when {
+            dx > 0 -> {
+                eyeA = Pair(hx + cell * .68f, hy + cell * .34f)
+                eyeB = Pair(hx + cell * .68f, hy + cell * .66f)
+            }
+            dx < 0 -> {
+                eyeA = Pair(hx + cell * .32f, hy + cell * .34f)
+                eyeB = Pair(hx + cell * .32f, hy + cell * .66f)
+            }
+            dy > 0 -> {
+                eyeA = Pair(hx + cell * .34f, hy + cell * .68f)
+                eyeB = Pair(hx + cell * .66f, hy + cell * .68f)
+            }
+            else -> {
+                eyeA = Pair(hx + cell * .34f, hy + cell * .32f)
+                eyeB = Pair(hx + cell * .66f, hy + cell * .32f)
+            }
+        }
+        canvas.drawCircle(eyeA.first, eyeA.second, eyeRadius, paint)
+        canvas.drawCircle(eyeB.first, eyeB.second, eyeRadius, paint)
 
         paint.color = dark
         val fx = left + food.first * cell
