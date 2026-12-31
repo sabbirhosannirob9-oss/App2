@@ -193,7 +193,25 @@ class MainActivity : Activity() {
         setMargins(dp(3), dp(2), dp(3), dp(2))
     }
 
-    private fun makeChoiceButton(label: String, selected: Boolean, action: () -> Unit): Button {\n        return Button(this).apply {\n            text = label\n            textSize = 11f\n            isAllCaps = false\n            setTextColor(if (selected) bg else white)\n            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)\n            background = rounded(if (selected) accent else 0xff26374d.toInt(), dp(10))\n            stateListAnimator = null\n            minHeight = 0\n            minimumHeight = 0\n            minWidth = 0\n            minimumWidth = 0\n            setPadding(dp(4), 0, dp(4), 0)\n            setOnClickListener { action() }\n        }\n    }\n\n    private fun makeButton(label: String, direction: Boolean, action: () -> Unit): Button {
+    private fun makeChoiceButton(label: String, selected: Boolean, action: () -> Unit): Button {
+        return Button(this).apply {
+            text = label
+            textSize = 11f
+            isAllCaps = false
+            setTextColor(if (selected) bg else white)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+            background = rounded(if (selected) accent else 0xff26374d.toInt(), dp(10))
+            stateListAnimator = null
+            minHeight = 0
+            minimumHeight = 0
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(dp(4), 0, dp(4), 0)
+            setOnClickListener { action() }
+        }
+    }
+
+    private fun makeButton(label: String, direction: Boolean, action: () -> Unit): Button {
         return Button(this).apply {
             text = label
             textSize = if (direction) 18f else 11f
