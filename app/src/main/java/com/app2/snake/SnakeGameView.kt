@@ -59,7 +59,7 @@ class SnakeGameView(
     private var touchStartX = 0f
     private var touchStartY = 0f
     private val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-    private val tone = ToneGenerator(AudioManager.STREAM_MUSIC, 40)
+    private val tone: ToneGenerator? = try { ToneGenerator(AudioManager.STREAM_MUSIC, 40) } catch (_: Exception) { null }
     private val handler = Handler(Looper.getMainLooper())
 
     private val frame = object : Runnable {
@@ -119,7 +119,7 @@ class SnakeGameView(
 
     fun release() {
         handler.removeCallbacks(frame)
-        tone.release()
+        tone?.release()
     }
 
     fun turn(x: Int, y: Int) {
@@ -228,7 +228,7 @@ class SnakeGameView(
     }
 
     private fun playTone(toneType: Int, duration: Int) {
-        if (soundEnabled) tone.startTone(toneType, duration)
+        if (soundEnabled) try { tone?.startTone(toneType, duration) } catch (_: Exception) { }
     }
 
     private fun vibrate(duration: Long) {
@@ -297,6 +297,25 @@ class SnakeGameView(
             paint.style = Paint.Style.FILL
             canvas.drawCircle(p2.first, p2.second, widthAtSegment / 2f, paint)
             paint.style = Paint.Style.STROKE
+        }
+        // Fine scale highlights give the body a living, subtly textured finish.
+        paint.style = Paint.Style.STROKE
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeWidth = maxOf(1.2f, cell * .035f)
+        paint.color = 0x5530a96f
+        for (i in 1 until centers.lastIndex) {
+            val p = centers[i]
+            val before = centers[i - 1]
+            val after = centers[i + 1]
+            val vx = after.first - before.first
+            val vy = after.second - before.second
+            if (abs(vx) > cell * 2.2f || abs(vy) > cell * 2.2f) continue
+            val length = kotlin.math.sqrt(vx * vx + vy * vy).coerceAtLeast(1f)
+            val nx = -vy / length
+            val ny = vx / length
+            val radius = cell * (.19f - .035f * i / maxOf(1, centers.size - 1))
+            canvas.drawLine(p.first - nx * radius, p.second - ny * radius,
+                p.first + nx * radius, p.second + ny * radius, paint)
         }
         paint.style = Paint.Style.FILL
         if (centers.isNotEmpty()) {
