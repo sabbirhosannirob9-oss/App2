@@ -17,6 +17,8 @@ import android.view.MotionEvent
 import android.view.View
 import kotlin.math.abs
 import kotlin.math.min
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.random.Random
 
 class SnakeGameView(
@@ -58,6 +60,8 @@ class SnakeGameView(
     private var moveStartedAt = 0L
     private var touchStartX = 0f
     private var touchStartY = 0f
+    private data class BurstParticle(var x: Float, var y: Float, val vx: Float, val vy: Float, var life: Float, val color: Int)
+    private val particles = mutableListOf<BurstParticle>()
     private val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
     private val tone: ToneGenerator? = try { ToneGenerator(AudioManager.STREAM_MUSIC, 40) } catch (_: Exception) { null }
     private val handler = Handler(Looper.getMainLooper())
@@ -70,6 +74,7 @@ class SnakeGameView(
                 step()
                 moveStartedAt = now
             }
+            updateParticles()
             invalidate()
             if (running && !over) handler.postDelayed(this, 16L)
         }
@@ -153,6 +158,7 @@ class SnakeGameView(
         over = false
         hasStarted = false
         bonusFood = null
+        particles.clear()
         bonusExpiresAt = 0
         moveCount = 0
         foodsEaten = 0
@@ -197,6 +203,7 @@ class SnakeGameView(
         previousSnake = snake.toList()
         snake.add(0, head)
         if (eating) {
+            spawnBurst(head.first + .5f, head.second + .5f, if (eatingBonus) 0xffffc857.toInt() else foodColor)
             if (eatingBonus) {
                 score += 30
                 bonusFood = null
@@ -214,6 +221,26 @@ class SnakeGameView(
             onState(score, over)
         } else {
             snake.removeAt(snake.lastIndex)
+        }
+    }
+
+    private fun spawnBurst(gridX: Float, gridY: Float, color: Int) {
+        repeat(10) { index ->
+            val angle = (Math.PI * 2.0 * index / 10.0) + Random.nextDouble(-0.18, 0.18)
+            val speed = Random.nextDouble(0.035, 0.095).toFloat()
+            particles.add(BurstParticle(gridX, gridY,
+                cos(angle).toFloat() * speed, sin(angle).toFloat() * speed, 1f, color))
+        }
+    }
+
+    private fun updateParticles() {
+        val iterator = particles.iterator()
+        while (iterator.hasNext()) {
+            val p = iterator.next()
+            p.x += p.vx
+            p.y += p.vy
+            p.life -= 0.055f
+            if (p.life <= 0f) iterator.remove()
         }
     }
 
@@ -377,6 +404,7 @@ class SnakeGameView(
             paint.textSize = cell * .88f
             val message = when {
                 over -> "GAME OVER"
+                hasStarted -> "PAUSED"
                 else -> "TAP PLAY TO START"
             }
             canvas.drawText(message, width / 2f, height / 2f + cell * .28f, paint)
