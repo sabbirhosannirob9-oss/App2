@@ -320,7 +320,7 @@ class SnakeGameView(
             canvas.drawText(message, width / 2f, height / 2f + cell * .28f, paint)
             paint.color = mutedColor
             paint.textSize = cell * .43f
-            val detail = if (over) "Tap Play Again to restart" else "Swipe to steer"
+            val detail = if (over) "Tap Play Again to restart" else if (hasStarted) "Tap Resume when ready" else "Swipe to steer"
             canvas.drawText(detail, width / 2f, height / 2f + cell * 1.02f, paint)
         }
     }
