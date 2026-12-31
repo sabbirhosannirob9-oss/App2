@@ -7,118 +7,159 @@ import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 
 class MainActivity : Activity() {
     private lateinit var game: SnakeGameView
-    private lateinit var status: TextView
-    private lateinit var bestStatus: TextView
-    private lateinit var startButton: Button
+    private lateinit var scoreText: TextView
+    private lateinit var bestText: TextView
+    private lateinit var playButton: Button
     private val prefs by lazy { getSharedPreferences("snake_scores", MODE_PRIVATE) }
     private var bestScore = 0
 
-    private val ink = 0xff263522.toInt()
-    private val lcd = 0xffbecd8f.toInt()
-    private val buttonColor = 0xffa0b374.toInt()
+    private val bg = Color.rgb(8, 14, 26)
+    private val panel = Color.rgb(17, 28, 46)
+    private val accent = Color.rgb(57, 217, 138)
+    private val white = Color.rgb(232, 240, 251)
+    private val muted = Color.rgb(145, 164, 189)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         bestScore = prefs.getInt("best_score", 0)
-
-        window.statusBarColor = lcd
-        window.navigationBarColor = lcd
-        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
-            View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
+        window.decorView.systemUiVisibility = 0
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            setBackgroundColor(lcd)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            setBackgroundColor(bg)
         }
 
-        val title = TextView(this).apply {
-            text = "S N A K E"
-            textSize = 26f
-            setTextColor(ink)
+        val heading = TextView(this).apply {
+            text = "SNAKE"
+            textSize = 27f
+            setTextColor(white)
             gravity = Gravity.CENTER
-            typeface = android.graphics.Typeface.MONOSPACE
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+            letterSpacing = .12f
         }
-
-        status = TextView(this).apply {
-            textSize = 16f
-            setTextColor(ink)
-            gravity = Gravity.CENTER
-            typeface = android.graphics.Typeface.MONOSPACE
-            setPadding(0, dp(4), 0, dp(2))
-        }
-
-        bestStatus = TextView(this).apply {
+        val subtitle = TextView(this).apply {
+            text = "Classic arcade • Offline"
             textSize = 13f
-            setTextColor(ink)
+            setTextColor(muted)
             gravity = Gravity.CENTER
-            typeface = android.graphics.Typeface.MONOSPACE
-            setPadding(0, 0, 0, dp(5))
         }
-        updateScoreLabels(0)
+        root.addView(heading, LinearLayout.LayoutParams(-1, dp(38)))
+        root.addView(subtitle, LinearLayout.LayoutParams(-1, dp(24)))
+
+        val scorePanel = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            background = rounded(panel, dp(16))
+        }
+        scoreText = TextView(this).apply {
+            textSize = 17f
+            setTextColor(white)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
+        bestText = TextView(this).apply {
+            textSize = 13f
+            setTextColor(muted)
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+        }
+        scorePanel.addView(scoreText, LinearLayout.LayoutParams(0, dp(34), 1f))
+        scorePanel.addView(bestText, LinearLayout.LayoutParams(0, dp(34), 1f))
+        root.addView(scorePanel, LinearLayout.LayoutParams(-1, dp(54)).apply {
+            topMargin = dp(8)
+            bottomMargin = dp(8)
+        })
 
         game = SnakeGameView(this) { score, over ->
             if (score > bestScore) {
                 bestScore = score
                 prefs.edit().putInt("best_score", bestScore).apply()
             }
-            updateScoreLabels(score, over)
-            if (over && ::startButton.isInitialized) startButton.text = "START"
+            updateScores(score, over)
+            if (over && ::playButton.isInitialized) playButton.text = "PLAY AGAIN"
         }
-
-        root.addView(title, LinearLayout.LayoutParams(-1, dp(42)))
-        root.addView(status, LinearLayout.LayoutParams(-1, dp(28)))
-        root.addView(bestStatus, LinearLayout.LayoutParams(-1, dp(22)))
         root.addView(game, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        val controls = LinearLayout(this).apply {
+        val controlsPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(0, dp(5), 0, 0)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = rounded(panel, dp(20))
         }
+        val topControls = LinearLayout(this).apply { gravity = Gravity.CENTER }
+        topControls.addView(makeButton("▲", true) { game.turn(0, -1) }, buttonParams(68, 46))
+        controlsPanel.addView(topControls)
 
-        val up = makeButton("▲") { game.turn(0, -1) }
-        controls.addView(up, LinearLayout.LayoutParams(dp(72), dp(42)))
+        val middleControls = LinearLayout(this).apply { gravity = Gravity.CENTER }
+        middleControls.addView(makeButton("◀", true) { game.turn(-1, 0) }, buttonParams(68, 46))
+        middleControls.addView(makeButton("▼", true) { game.turn(0, 1) }, buttonParams(68, 46))
+        middleControls.addView(makeButton("▶", true) { game.turn(1, 0) }, buttonParams(68, 46))
+        controlsPanel.addView(middleControls)
 
-        val middle = LinearLayout(this).apply { gravity = Gravity.CENTER }
-        middle.addView(makeButton("◀") { game.turn(-1, 0) }, LinearLayout.LayoutParams(dp(64), dp(46)))
-        startButton = makeButton("START") {
+        val actions = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, 0)
+        }
+        playButton = makeButton("PLAY", false) {
             game.toggle()
-            startButton.text = if (startButton.text == "START" || startButton.text == "RESUME") "PAUSE" else "RESUME"
+            playButton.text = if (playButton.text == "PLAY" || playButton.text == "RESUME" || playButton.text == "PLAY AGAIN") "PAUSE" else "RESUME"
         }
-        middle.addView(startButton, LinearLayout.LayoutParams(dp(150), dp(46)))
-        middle.addView(makeButton("▶") { game.turn(1, 0) }, LinearLayout.LayoutParams(dp(64), dp(46)))
-        controls.addView(middle)
-
-        val bottom = LinearLayout(this).apply { gravity = Gravity.CENTER }
-        bottom.addView(makeButton("▼") { game.turn(0, 1) }, LinearLayout.LayoutParams(dp(72), dp(42)))
-        bottom.addView(makeButton("RESTART") {
+        actions.addView(playButton, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(6) })
+        actions.addView(makeButton("RESTART", false) {
             game.restart()
-            startButton.text = "START"
-        }, LinearLayout.LayoutParams(dp(120), dp(42)))
-        controls.addView(bottom)
-        root.addView(controls)
+            playButton.text = "PLAY"
+        }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(6) })
+        controlsPanel.addView(actions)
+        root.addView(controlsPanel, LinearLayout.LayoutParams(-1, dp(188)).apply {
+            topMargin = dp(8)
+        })
+
+        val hint = TextView(this).apply {
+            text = "Swipe on the board or use the direction buttons"
+            textSize = 11f
+            setTextColor(muted)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(7), 0, 0)
+        }
+        root.addView(hint, LinearLayout.LayoutParams(-1, dp(24)))
         setContentView(root)
+        updateScores(0, false)
     }
 
-    private fun updateScoreLabels(score: Int, over: Boolean = false) {
-        status.text = if (over) "GAME OVER   SCORE $score" else "SCORE  $score"
-        bestStatus.text = "BEST  $bestScore"
+    private fun updateScores(score: Int, over: Boolean) {
+        scoreText.text = if (over) "GAME OVER  •  $score" else "SCORE  $score"
+        bestText.text = "BEST  $bestScore"
     }
 
-    private fun makeButton(label: String, action: () -> Unit): Button {
+    private fun rounded(color: Int, radius: Int): GradientDrawable {
+        return GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = radius.toFloat()
+        }
+    }
+
+    private fun buttonParams(w: Int, h: Int) = LinearLayout.LayoutParams(dp(w), dp(h)).apply {
+        setMargins(dp(4), dp(2), dp(4), dp(2))
+    }
+
+    private fun makeButton(label: String, direction: Boolean, action: () -> Unit): Button {
         return Button(this).apply {
             text = label
-            textSize = 14f
-            setTextColor(ink)
+            textSize = if (direction) 20f else 14f
             isAllCaps = false
-            setPadding(dp(4), 0, dp(4), 0)
-            setBackgroundColor(buttonColor)
-            typeface = android.graphics.Typeface.MONOSPACE
+            setTextColor(if (direction) white else bg)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+            background = rounded(if (direction) 0xff26374d.toInt() else accent, dp(14))
+            stateListAnimator = null
+            setPadding(dp(8), 0, dp(8), 0)
             setOnClickListener { action() }
         }
     }
@@ -129,7 +170,7 @@ class MainActivity : Activity() {
         super.onPause()
         if (::game.isInitialized) {
             game.pause()
-            if (::startButton.isInitialized) startButton.text = "RESUME"
+            if (::playButton.isInitialized) playButton.text = "RESUME"
         }
     }
 
