@@ -177,31 +177,80 @@ class SnakeGameView(
             canvas.drawLine(left, py, left + boardWidth, py, paint)
         }
 
-        for (i in snake.indices.reversed()) {
-            val part = snake[i]
-            val inset = cell * if (i == 0) .055f else .11f
-            val rect = RectF(
-                left + part.first * cell + inset,
-                top + part.second * cell + inset,
-                left + (part.first + 1) * cell - inset,
-                top + (part.second + 1) * cell - inset
-            )
-            paint.color = if (i == 0) headColor else snakeColor
-            canvas.drawRoundRect(rect, cell * .32f, cell * .32f, paint)
+        // Natural snake body: continuous rounded spine, soft shading and a tapered tail.
+        val centers = snake.map { part ->
+            Pair(left + (part.first + .5f) * cell, top + (part.second + .5f) * cell)
+        }
+        val bodyWidth = cell * .68f
+        paint.style = Paint.Style.STROKE
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeJoin = Paint.Join.ROUND
+        paint.strokeWidth = bodyWidth
+        paint.color = snakeColor
+
+        // Draw only connected neighbouring cells; edge-wrap transitions remain visually separate.
+        for (i in 0 until centers.lastIndex) {
+            val a = snake[i]
+            val b = snake[i + 1]
+            val adjacent = (abs(a.first - b.first) + abs(a.second - b.second) == 1) ||
+                (abs(a.first - b.first) == cols - 1 && a.second == b.second) ||
+                (abs(a.second - b.second) == rows - 1 && a.first == b.first)
+            if (adjacent) {
+                val widthAtSegment = bodyWidth * (1f - .22f * i / maxOf(1, centers.size - 1))
+                paint.strokeWidth = widthAtSegment
+                canvas.drawLine(centers[i].first, centers[i].second, centers[i + 1].first, centers[i + 1].second, paint)
+                paint.style = Paint.Style.FILL
+                paint.color = snakeColor
+                canvas.drawCircle(centers[i + 1].first, centers[i + 1].second, widthAtSegment / 2f, paint)
+                paint.style = Paint.Style.STROKE
+                paint.color = snakeColor
+            }
+        }
+        paint.style = Paint.Style.FILL
+
+        // Tail tip, tapered into a rounded point.
+        if (centers.size > 1) {
+            val tail = centers.last()
+            val beforeTail = centers[centers.lastIndex - 1]
+            val tailRect = RectF(tail.first - cell * .18f, tail.second - cell * .18f,
+                tail.first + cell * .18f, tail.second + cell * .18f)
+            paint.color = snakeColor
+            canvas.drawOval(tailRect, paint)
         }
 
-        val head = snake.first()
-        val hx = left + head.first * cell
-        val hy = top + head.second * cell
-        paint.color = boardColor
-        val eyeRadius = cell * .055f
-        val eyes = when {
-            dx > 0 -> listOf(Pair(.70f, .34f), Pair(.70f, .66f))
-            dx < 0 -> listOf(Pair(.30f, .34f), Pair(.30f, .66f))
-            dy > 0 -> listOf(Pair(.34f, .70f), Pair(.66f, .70f))
-            else -> listOf(Pair(.34f, .30f), Pair(.66f, .30f))
-        }
-        for (eye in eyes) canvas.drawCircle(hx + cell * eye.first, hy + cell * eye.second, eyeRadius, paint)
+        // Distinct natural head, rotated to face the current direction.
+        val headCenter = centers.first()
+        canvas.save()
+        canvas.rotate(
+            when {
+                dx > 0 -> 0f
+                dy > 0 -> 90f
+                dx < 0 -> 180f
+                else -> 270f
+            },
+            headCenter.first, headCenter.second
+        )
+        paint.color = headColor
+        canvas.drawOval(
+            RectF(headCenter.first - cell * .40f, headCenter.second - cell * .32f,
+                headCenter.first + cell * .40f, headCenter.second + cell * .32f), paint
+        )
+        // Eyes sit near the front of the head.
+        paint.color = 0xff102018.toInt()
+        canvas.drawCircle(headCenter.first + cell * .20f, headCenter.second - cell * .18f, cell * .055f, paint)
+        canvas.drawCircle(headCenter.first + cell * .20f, headCenter.second + cell * .18f, cell * .055f, paint)
+        // Small forked tongue.
+        paint.color = 0xffff7188.toInt()
+        paint.strokeWidth = cell * .045f
+        paint.strokeCap = Paint.Cap.ROUND
+        canvas.drawLine(headCenter.first + cell * .36f, headCenter.second,
+            headCenter.first + cell * .53f, headCenter.second, paint)
+        canvas.drawLine(headCenter.first + cell * .53f, headCenter.second,
+            headCenter.first + cell * .62f, headCenter.second - cell * .07f, paint)
+        canvas.drawLine(headCenter.first + cell * .53f, headCenter.second,
+            headCenter.first + cell * .62f, headCenter.second + cell * .07f, paint)
+        canvas.restore()
+        paint.style = Paint.Style.FILL
 
         val fx = left + food.first * cell
         val fy = top + food.second * cell
