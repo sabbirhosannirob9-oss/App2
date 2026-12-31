@@ -134,7 +134,7 @@ class MainActivity : Activity() {
         val settings = LinearLayout(this).apply { gravity = Gravity.CENTER }
         val difficultyNames = listOf("EASY", "NORMAL", "HARD")
         difficultyNames.forEachIndexed { index, name ->
-            settings.addView(makeButton(name, index == difficulty) {
+            settings.addView(makeChoiceButton(name, index == difficulty) {
                 difficulty = index
                 prefs.edit().putInt("difficulty", difficulty).apply()
                 game.setDifficulty(difficulty)
@@ -193,7 +193,7 @@ class MainActivity : Activity() {
         setMargins(dp(3), dp(2), dp(3), dp(2))
     }
 
-    private fun makeButton(label: String, direction: Boolean, action: () -> Unit): Button {
+    private fun makeChoiceButton(label: String, selected: Boolean, action: () -> Unit): Button {\n        return Button(this).apply {\n            text = label\n            textSize = 11f\n            isAllCaps = false\n            setTextColor(if (selected) bg else white)\n            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)\n            background = rounded(if (selected) accent else 0xff26374d.toInt(), dp(10))\n            stateListAnimator = null\n            minHeight = 0\n            minimumHeight = 0\n            minWidth = 0\n            minimumWidth = 0\n            setPadding(dp(4), 0, dp(4), 0)\n            setOnClickListener { action() }\n        }\n    }\n\n    private fun makeButton(label: String, direction: Boolean, action: () -> Unit): Button {
         return Button(this).apply {
             text = label
             textSize = if (direction) 18f else 11f
