@@ -67,6 +67,7 @@ class MainActivity : Activity() {
                 prefs.edit().putInt("best_score", bestScore).apply()
             }
             updateScoreLabels(score, over)
+            if (over && ::startButton.isInitialized) startButton.text = "START"
         }
 
         root.addView(title, LinearLayout.LayoutParams(-1, dp(42)))
