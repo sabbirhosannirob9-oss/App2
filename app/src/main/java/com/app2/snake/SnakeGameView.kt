@@ -39,6 +39,10 @@ class SnakeGameView(
     private var snake = mutableListOf(Pair(8, 13), Pair(7, 13), Pair(6, 13))
     private var previousSnake = snake.toList()
     private var food = Pair(12, 13)
+    private var bonusFood: Pair<Int, Int>? = null
+    private var bonusExpiresAt = 0
+    private var moveCount = 0
+    private var foodsEaten = 0
     private var dx = 1
     private var dy = 0
     private var nextDx = 1
@@ -148,6 +152,10 @@ class SnakeGameView(
         running = false
         over = false
         hasStarted = false
+        bonusFood = null
+        bonusExpiresAt = 0
+        moveCount = 0
+        foodsEaten = 0
         placeFood()
         onState(score, false)
     }
@@ -157,9 +165,15 @@ class SnakeGameView(
             finishGame()
             return
         }
+        food = randomFreeCell()
+    }
+
+    private fun randomFreeCell(): Pair<Int, Int> {
+        var candidate: Pair<Int, Int>
         do {
-            food = Pair(Random.nextInt(cols), Random.nextInt(rows))
-        } while (snake.contains(food))
+            candidate = Pair(Random.nextInt(cols), Random.nextInt(rows))
+        } while (snake.contains(candidate) || candidate == food || candidate == bonusFood)
+        return candidate
     }
 
     private fun step() {
@@ -170,7 +184,10 @@ class SnakeGameView(
             (snake.first().first + dx + cols) % cols,
             (snake.first().second + dy + rows) % rows
         )
-        val eating = head == food
+        moveCount++
+        if (bonusFood != null && moveCount >= bonusExpiresAt) bonusFood = null
+        val eatingBonus = head == bonusFood
+        val eating = head == food || eatingBonus
         val collisionBody = if (eating) snake else snake.dropLast(1)
         if (collisionBody.contains(head)) {
             finishGame()
@@ -180,10 +197,20 @@ class SnakeGameView(
         previousSnake = snake.toList()
         snake.add(0, head)
         if (eating) {
-            score += 10
+            if (eatingBonus) {
+                score += 30
+                bonusFood = null
+            } else {
+                score += 10
+                foodsEaten++
+                if (foodsEaten % 5 == 0) {
+                    bonusFood = randomFreeCell()
+                    bonusExpiresAt = moveCount + 18
+                }
+                placeFood()
+            }
             playTone(ToneGenerator.TONE_PROP_ACK, 100)
-            vibrate(28)
-            placeFood()
+            vibrate(if (eatingBonus) 65 else 28)
             onState(score, over)
         } else {
             snake.removeAt(snake.lastIndex)
@@ -307,6 +334,14 @@ class SnakeGameView(
         canvas.drawCircle(fx, fy, cell * .32f, paint)
         paint.color = 0xffffb3bd.toInt()
         canvas.drawCircle(fx - cell * .10f, fy - cell * .11f, cell * .065f, paint)
+        bonusFood?.let { bonus ->
+            val bx = left + (bonus.first + .5f) * cell
+            val by = top + (bonus.second + .5f) * cell
+            paint.color = 0xffffc857.toInt()
+            canvas.drawCircle(bx, by, cell * .34f, paint)
+            paint.color = 0xfffff0b0.toInt()
+            canvas.drawCircle(bx - cell * .10f, by - cell * .11f, cell * .07f, paint)
+        }
 
         if (!running) {
             paint.color = 0xb9000000.toInt()
