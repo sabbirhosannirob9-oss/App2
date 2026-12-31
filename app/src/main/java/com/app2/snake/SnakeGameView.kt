@@ -349,15 +349,20 @@ class SnakeGameView(
         val fx = left + (food.first + .5f) * cell
         val fy = top + (food.second + .5f) * cell
         paint.style = Paint.Style.FILL
+        val pulse = (0.5f + 0.5f * kotlin.math.sin(SystemClock.uptimeMillis() / 180.0)).toFloat()
+        paint.color = 0x334dff9a
+        canvas.drawCircle(fx, fy, cell * (.39f + pulse * .08f), paint)
         paint.color = foodColor
-        canvas.drawCircle(fx, fy, cell * .32f, paint)
+        canvas.drawCircle(fx, fy, cell * (.29f + pulse * .025f), paint)
         paint.color = 0xffffb3bd.toInt()
         canvas.drawCircle(fx - cell * .10f, fy - cell * .11f, cell * .065f, paint)
         bonusFood?.let { bonus ->
             val bx = left + (bonus.first + .5f) * cell
             val by = top + (bonus.second + .5f) * cell
+            paint.color = 0x55ffc857
+            canvas.drawCircle(bx, by, cell * (.43f + pulse * .09f), paint)
             paint.color = 0xffffc857.toInt()
-            canvas.drawCircle(bx, by, cell * .34f, paint)
+            canvas.drawCircle(bx, by, cell * (.30f + pulse * .035f), paint)
             paint.color = 0xfffff0b0.toInt()
             canvas.drawCircle(bx - cell * .10f, by - cell * .11f, cell * .07f, paint)
         }
