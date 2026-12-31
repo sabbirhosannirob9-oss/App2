@@ -162,7 +162,7 @@ class MainActivity : Activity() {
         toggles.addView(vibrationButton, LinearLayout.LayoutParams(0, dp(34), 1f).apply { marginStart = dp(4) })
         root.addView(toggles, LinearLayout.LayoutParams(-1, dp(38)))
         val hint = TextView(this).apply {
-            text = "SWIPE OR USE THE ARROW CONTROLS"
+            text = "SWIPE / ARROWS  •  PINK +10  •  GOLD +30"
             textSize = 9f
             setTextColor(muted)
             gravity = Gravity.CENTER
